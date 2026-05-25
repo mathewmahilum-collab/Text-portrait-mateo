@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Public Typographic Portrait</title>
+    <style>
+        body {
+            background-color: #000;
+            color: #fff;
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        #controls {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        canvas {
+            max-width: 100%;
+            height: auto;
+            border: 1px solid #333;
+            display: none; /* Hidden until loaded */
+        }
+        input[type="file"], button {
+            background: #222;
+            color: #fff;
+            padding: 12px 20px;
+            border-radius: 5px;
+            border: 1px solid #444;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button {
+            background: #0070f3;
+            border: none;
+            margin-left: 10px;
+        }
+        #status {
+            color: #888;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="controls">
+        <div id="upload-area">
+            <input type="file" id="upload" accept="image/*">
+            <button id="publish-btn">Publish Publicly</button>
+        </div>
+        <p id="status">Upload a portrait to create a permanent link</p>
+    </div>
+    
+    <canvas id="portraitCanvas"></canvas>
+
+    <script>
+        // 1. PASTE YOUR IMGBB API KEY HERE
+        const IMGBB_API_KEY = '2017685c859d4fc04ba49729b2cfc722';
+
+        const sourceText = `The essence of Aquarius is found in the electric current of progress and the untamed brilliance of a visionary mind that refuses to be bound by the mundane. Born under the sign of the Water Bearer, you do not merely carry the vessel; you pour out the wisdom of the future upon a world thirsty for change and original thought. You are the architect of the unconventional, a soul that breathes in the rarified air of independence and exhales the spirit of a quiet revolution.`;
+
+        const uploadInput = document.getElementById('upload');
+        const publishBtn = document.getElementById('publish-btn');
+        const statusText = document.getElementById('status');
+        const canvas = document.getElementById('portraitCanvas');
+        const ctx = canvas.getContext('2d');
+        let selectedFile = null;
+
+        // CHECK IF AN IMAGE IS ALREADY LINKED IN THE URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const sharedImageParams = urlParams.get('img');
+
+        if (sharedImageParams) {
+            // Someone opened a published link! Load that permanent image.
+            document.getElementById('upload-area').style.display = 'none';
+            statusText.innerText = "Loading published portrait...";
+            processImage(decodeURIComponent(sharedImageParams));
+        }
+
+        uploadInput.addEventListener('change', function(e) {
+            selectedFile = e.target.files[0];
+            statusText.innerText = "Image selected. Click 'Publish Publicly' to generate a permanent link.";
+        });
+
+        publishBtn.addEventListener('click', function() {
+            if (!selectedFile) {
+                alert("Please select an image file first!");
+                return;
+            }
+
+            statusText.innerText = "Publishing to the cloud... Please wait.";
+            
+            // Upload to ImgBB Database
+            const formData = new FormData();
+            formData.append('image', selectedFile);
+
+            fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
+                method: 'POST',
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    const permanentImageUrl = data.data.url;
+                    // Create a unique URL containing the image path
+                    const currentUrl = window.location.href.split('?')[0];
+                    const shareLink = `${currentUrl}?img=${encodeURIComponent(permanentImageUrl)}`;
+                    
+                    // Update address bar and render the typography
+                    window.history.pushState({}, '', shareLink);
+                    document.getElementById('upload-area').style.display = 'none';
+                    statusText.innerHTML = `Published! Share this URL with anyone:<br><strong style="color:#0070f3;">${shareLink}</strong>`;
+                    
+                    processImage(permanentImageUrl);
+                } else {
+                    statusText.innerText = "Upload failed. Check your API key.";
+                }
+            })
+            .catch(err => {
+                statusText.innerText = "Error uploading image.";
+                console.error(err);
+            });
+        });
+
+        function processImage(imgUrl) {
+            const img = new Image();
+            img.crossOrigin = "Anonymous"; // Allows canvas to read images from external web servers
+            img.onload = function() {
+                canvas.style.display = 'block';
+                canvas.width = img.width;
+                canvas.height = img.height;
+                
+                ctx.drawImage(img, 0, 0);
+                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const pixels = imgData.data;
+                
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                const fontSize = 10;
+                ctx.font = `bold ${fontSize}px monospace`;
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'top';
+                
+                let textIndex = 0;
+                
+                for (let y = 0; y < canvas.height; y += fontSize - 2) {
+                    for (let x = 0; x < canvas.width; x += fontSize * 0.6) {
+                        const pixelIndex = (Math.floor(y) * canvas.width + Math.floor(x)) * 4;
+                        if (pixelIndex < pixels.length) {
+                            const r = pixels[pixelIndex];
+                            const g = pixels[pixelIndex + 1];
+                            const b = pixels[pixelIndex + 2];
+                            const brightness = (r * 0.299) + (g * 0.587) + (b * 0.114);
+                            
+                            ctx.fillStyle = `rgb(${brightness}, ${brightness}, ${brightness})`;
+                            const char = sourceText[textIndex % sourceText.length];
+                            ctx.fillText(char, x, y);
+                            textIndex++;
+                        }
+                    }
+                }
+                if(sharedImageParams) {
+                    statusText.innerText = "Viewing a public typographic portrait.";
+                }
+            };
+            img.src = imgUrl;
+        }
+    </script>
+</body>
+</html>
